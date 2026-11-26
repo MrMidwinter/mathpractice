@@ -306,7 +306,7 @@
 
   // ---------------------------------------------------------------------------
   // Storage: timestamped log of every answer (drives the Recent Practice ledger)
-  // Entry: [timestamp, op, a, b, givenAnswer, ms]
+  // Entry: [timestamp, op, a, b, givenAnswer, ms, starsEarned?]
   // ---------------------------------------------------------------------------
 
   function loadLog() {
@@ -324,9 +324,9 @@
   }
 
   function logEntry(e) {
-    const [t, op, a, b, ans, ms] = e;
+    const [t, op, a, b, ans, ms, stars = 0] = e;
     const correct = correctFor(op, a, b);
-    return { t, op, a, b, ans, ms, correct, ok: ans === correct };
+    return { t, op, a, b, ans, ms, stars, correct, ok: ans === correct };
   }
 
   function clearHistory() {
@@ -718,9 +718,11 @@
 
   function addStarProgress(amount) {
     starProgress += amount;
+    let earned = 0;
 
     while (starProgress >= 1) {
       sessionStars++;
+      earned++;
       starProgress -= 1;
       onStarEarned();
 
@@ -729,6 +731,8 @@
       els.rewardCluster.classList.add("pop");
       setTimeout(() => els.rewardCluster.classList.remove("pop"), 260);
     }
+
+    return earned;
   }
 
   function currentGhostGain() {
@@ -1022,7 +1026,8 @@
     return {
       n: list.length,
       acc: pct(right, list.length),
-      avgTime: avg(okTimes)
+      avgTime: avg(okTimes),
+      stars: list.reduce((sum, e) => sum + e.stars, 0)
     };
   }
 
@@ -1160,7 +1165,7 @@
     const st = groupStats(entries);
 
     els.ledgerBody.innerHTML =
-      `<div class="ledger-summary">${st.n} problems · ${st.acc}% right · average ${fmtMs(st.avgTime)}</div>` +
+      `<div class="ledger-summary">⭐ ${st.stars} star${st.stars === 1 ? "" : "s"} · ${st.n} problems · ${st.acc}% right · average ${fmtMs(st.avgTime)}</div>` +
       `<div class="ledger-cols">` +
       `<div class="ledger-box"><h3>Trouble spots</h3>${renderTroubleTable(entries)}</div>` +
       `<div class="ledger-box"><h3>Most missed</h3>${renderMistakes(entries)}</div>` +
@@ -1406,6 +1411,13 @@
     nextProblem();
   }
 
+  function noteStarsInLog(earned) {
+    if (earned > 0 && log.length) {
+      log[log.length - 1][6] = earned;
+      saveLog();
+    }
+  }
+
   function onAnswerClick(e) {
     if (!current) return;
 
@@ -1426,10 +1438,10 @@
       run++;
 
       if (missedLastTime) {
-        addStarProgress(rewardGain(rawMs) + COMEBACK_BONUS);
+        noteStarsInLog(addStarProgress(rewardGain(rawMs) + COMEBACK_BONUS));
         setFeedback("💪 Yes! You got one you missed before!", "good");
       } else {
-        addStarProgress(rewardGain(rawMs));
+        noteStarsInLog(addStarProgress(rewardGain(rawMs)));
         setFeedback(`✅ Correct! (${fmtMs(scoredMs(rawMs))})`, "good");
       }
 
